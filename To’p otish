@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobil Bubble Shooter</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1a1a2e;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; /* Sahifa surilib ketmasligi uchun */
+        }
+        #game-container {
+            position: relative;
+            border: 3px solid #16213e;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        canvas {
+            background: radial-gradient(circle, #16213e, #0f3460);
+            display: block;
+            border-radius: 8px;
+        }
+        .stats {
+            margin-bottom: 10px;
+            font-size: 22px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stats">Ball: <span id="score">0</span></div>
+    
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+
+        // Ekran o'lchamiga moslash (Mobil uchun)
+        const width = window.innerWidth * 0.95 > 400 ? 400 : window.innerWidth * 0.95;
+        const height = window.innerHeight * 0.7;
+        canvas.width = width;
+        canvas.height = height;
+
+        const ballRadius = width / 18; // To'plar o'lchami ekranga qarab
+        const colors = ['#e94560', '#00d2fc', '#00ff41', '#f9d423', '#a29bfe'];
+        
+        let score = 0;
+        let bubbles = [];
+        let bullet = null;
+        let nextColor = colors[Math.floor(Math.random() * colors.length)];
+
+        // Tepadagi to'plarni joylashtirish
+        function initBubbles() {
+            bubbles = [];
+            let rows = 5;
+            let cols = Math.floor(width / (ballRadius * 2));
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    let offset = (r % 2 === 0) ? 0 : ballRadius; // Shaxmat tartibi
+                    bubbles.push({
+                        x: c * (ballRadius * 2) + ballRadius + offset,
+                        y: r * (ballRadius * 1.8) + ballRadius + 20,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        active: true
+                    });
+                }
+            }
+        }
+
+        // Otish funksiyasi
+        function handleTouch(e) {
+            if (bullet) return; // To'p uchayotgan bo'lsa kutish
+
+            let touch = e.touches ? e.touches[0] : e;
+            let rect = canvas.getBoundingClientRect();
+            let targetX = touch.clientX - rect.left;
+            let targetY = touch.clientY - rect.top;
+
+            // Pastdan yuqoriga qarab otish burchagi
+            let startX = canvas.width / 2;
+            let startY = canvas.height - 40;
+            
+            let angle = Math.atan2(targetY - startY, targetX - startX);
+            
+            bullet = {
+                x: startX,
+                y: startY,
+                dx: Math.cos(angle) * 10,
+                dy: Math.sin(angle) * 10,
+                color: nextColor
+            };
+            
+            nextColor = colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleTouch(e);
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', handleTouch);
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // To'plarni chizish
+            bubbles.forEach(b => {
+                if (b.active) {
+                    drawBall(b.x, b.y, b.color);
+                }
+            });
+
+            // Uchayotgan to'p
+            if (bullet) {
+                bullet.x += bullet.dx;
+                bullet.y += bullet.dy;
+
+                // Devordan qaytish
+                if (bullet.x < ballRadius || bullet.x > canvas.width - ballRadius) {
+                    bullet.dx *= -1;
+                }
+
+                drawBall(bullet.x, bullet.y, bullet.color);
+
+                // To'qnashuv algoritmi
+                bubbles.forEach(b => {
+                    if (b.active) {
+                        let dist = Math.hypot(bullet.x - b.x, bullet.y - b.y);
+                        if (dist < ballRadius * 1.8) {
+                            if (bullet.color === b.color) {
+                                b.active = false;
+                                score += 10;
+                                scoreEl.innerText = score;
+                            }
+                            bullet = null;
+                        }
+                    }
+                });
+
+                // Ekrandan chiqib ketsa
+                if (bullet && (bullet.y < 0)) bullet = null;
+                if (bullet && (bullet.y > canvas.height)) bullet = null;
+            }
+
+            // Navbatdagi to'p (o'qdon)
+            drawBall(canvas.width / 2, canvas.height - 40, nextColor);
+            
+            // Yo'naltiruvchi chiziq (kichik)
+            ctx.strokeStyle = "rgba(255,255,255,0.2)";
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, canvas.height - 40);
+            ctx.lineTo(canvas.width / 2, canvas.height - 100);
+            ctx.stroke();
+
+            requestAnimationFrame(draw);
+        }
+
+        function drawBall(x, y, color) {
+            ctx.beginPath();
+            ctx.arc(x, y, ballRadius - 2, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            // Yaltiroq effekt berish
+            ctx.strokeStyle = "rgba(255,255,255,0.3)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.closePath();
+        }
+
+        initBubbles();
+        draw();
+    </script>
+</body>
+</html>
